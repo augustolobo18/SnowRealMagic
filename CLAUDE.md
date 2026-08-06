@@ -101,12 +101,15 @@ These are load-bearing; violating them produces the jagged surfaces the smooth p
 - Unlimited mode is `snowAccumulationMaxLayers > 8` (`Hooks.isUnlimitedAccumulation`, gated behind
   `Hooks.usesSlopeDiffusion`). The value caps layers *per block*, never total column height.
 - In unlimited mode, `Hooks.smoothColumn` samples the **8 immediate neighbours** (4 cardinal, 4
-  diagonal) and compares them to the center by gradient, not absolute altitude. `SnowCommonConfig
-  .reposeSlope` (derived from `snowReposeAngle`) is a **floor for avalanching**, not a ceiling on how
-  far a column may talk to a neighbor: a drop steeper than the repose slope always avalanches,
-  regardless of distance, which is what turns a terrain step into a talus ramp instead of a frozen
-  mesa wall. Below that floor, snow relaxes diffusively with a strength (`nu`) that scales with depth
-  via `snowSmoothingDepth` — thin snow tracks the terrain, a deep mantle flattens it.
+  diagonal) and compares them to the center by gradient, not absolute altitude. The repose slope
+  (`Hooks.reposeSlope()`, derived from `snowReposeAngle`) is a **floor for avalanching**, not a
+  ceiling on how far a column may talk to a neighbor: a drop steeper than it always avalanches, which
+  is what turns a terrain step into a talus ramp instead of a frozen mesa wall.
+- Below that floor a layer relaxes onto the **lowest** neighbour, at a flat chance
+  (`Hooks.relaxChance()`, from `snowSmoothingStrength`) that must NOT be made to scale with the size
+  of the drop or with snow depth. Both were tried and both produce a visibly rough surface: every
+  failed relax leaves a column prouder than its neighbours, and those failures compound. Large-scale
+  relief is protected by the locality of the transfer, not by weakening the relaxation.
 - `CommonProxy.RANDOM_TICK_THROTTLE` (0.125) gates accumulation and light-driven melt only.
   Melt-by-temperature deliberately bypasses it so a season can request a higher rate via
   `SereneSeasonsCompat.meltSpeed` → `CommonProxy.rollMeltByTemperature`.
