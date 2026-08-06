@@ -34,6 +34,8 @@
 	"snowrealmagic.config.accumulation.snowAndIceMeltInWarmBiomes.desc": "Snow and ice will melt in warm biomes.",
 	"snowrealmagic.config.accumulation.naturalMelting.desc": "Snow melts with time if its layer is more than 1.",
 	"snowrealmagic.config.accumulation.smoothAccumulation.desc": "Snow layer will accumulate and melt more smoothly.",
+	"snowrealmagic.config.accumulation.reposeAngle.desc": "The steepest angle, in degrees, that snow can cling to before it avalanches downhill. Higher means snow clings to steeper slopes.",
+	"snowrealmagic.config.accumulation.smoothingDepth.desc": "How many 1/8 layers of snow it takes for the surface to relax flat over rough terrain. Lower values smooth earlier.",
 	"snowrealmagic.config.integration.accumulationWinterOnly.desc": "If you have mod that adds seasons, snow accumulation only happens in winter.",
 	"snowrealmagic.config.particleThroughLeaves.desc": "Generates snowflake particles under snow that is above leaves.",
 	"snowrealmagic.config.snowVariants.desc": "Some snow-covered foliage will be rendered differently."

@@ -98,8 +98,15 @@ These are load-bearing; violating them produces the jagged surfaces the smooth p
 - Only the **topmost** block of a column may be partial (1-7 layers); every block below is full (8).
   `Hooks.snowSurface` stops its upward walk on that assumption.
 - **One layer per accumulation tick**, added or removed. Never batch-fill.
-- Unlimited mode is `snowAccumulationMaxLayers > 8` (`Hooks.isUnlimitedAccumulation`). The value caps
-  layers *per block*, never total column height.
+- Unlimited mode is `snowAccumulationMaxLayers > 8` (`Hooks.isUnlimitedAccumulation`, gated behind
+  `Hooks.usesSlopeDiffusion`). The value caps layers *per block*, never total column height.
+- In unlimited mode, `Hooks.smoothColumn` samples the **8 immediate neighbours** (4 cardinal, 4
+  diagonal) and compares them to the center by gradient, not absolute altitude. `SnowCommonConfig
+  .reposeSlope` (derived from `snowReposeAngle`) is a **floor for avalanching**, not a ceiling on how
+  far a column may talk to a neighbor: a drop steeper than the repose slope always avalanches,
+  regardless of distance, which is what turns a terrain step into a talus ramp instead of a frozen
+  mesa wall. Below that floor, snow relaxes diffusively with a strength (`nu`) that scales with depth
+  via `snowSmoothingDepth` — thin snow tracks the terrain, a deep mantle flattens it.
 - `CommonProxy.RANDOM_TICK_THROTTLE` (0.125) gates accumulation and light-driven melt only.
   Melt-by-temperature deliberately bypasses it so a season can request a higher rate via
   `SereneSeasonsCompat.meltSpeed` → `CommonProxy.rollMeltByTemperature`.
