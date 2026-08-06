@@ -27,3 +27,4 @@ run/*
 /CHANGELOG.md
 /libs/*.jar
 /context
+/plans
