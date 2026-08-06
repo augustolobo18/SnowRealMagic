@@ -17,6 +17,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.commands.DebugMobSpawningCommand;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.RandomSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -38,6 +39,12 @@ import snownee.snow.compat.sereneseasons.SereneSeasonsCompat;
 
 @Mod(SnowRealMagic.ID)
 public class CommonProxy implements ModInitializer {
+	/**
+	 * Fraction of snow random ticks that do any work at all. Holds back accumulation and light-driven melting;
+	 * melting by temperature bypasses it so a season can ask for a rate up to eight times higher.
+	 */
+	public static final float RANDOM_TICK_THROTTLE = 0.125f;
+
 	public static boolean fabricSeasons = Platform.isModLoaded("seasons");
 	public static boolean sereneSeasons = Platform.isModLoaded("sereneseasons");
 	public static ImmutableList<Block> snowBlocks = ImmutableList.of();
@@ -92,6 +99,36 @@ public class CommonProxy implements ModInitializer {
 			}
 		}
 		return SnowCommonConfig.snowNaturalMelt && skyLightEnoughToMelt(level, pos, layers);
+	}
+
+	/**
+	 * The 0-1 rate at which snow and ice may melt here by temperature, or 0 when they must not. With Serene
+	 * Seasons installed the season owns the rate; otherwise melting stays the all-or-nothing check it has
+	 * always been.
+	 */
+	public static float meltSpeedByTemperature(Level level, BlockPos pos, Holder<Biome> biome, int layers) {
+		if (sereneSeasons) {
+			return SnowCommonConfig.snowNeverMelt ? 0 : SereneSeasonsCompat.meltSpeed(level, pos, biome);
+		}
+		// Without a season to set the rate, keep the throttle this mod has always applied to melting.
+		return shouldMeltByTemperature(level, pos, biome, layers) ? RANDOM_TICK_THROTTLE : 0;
+	}
+
+	/**
+	 * Rolls against {@link #meltSpeedByTemperature}. A failed roll means this tick leaves the snow alone,
+	 * which is how a slow season melts slowly instead of clearing everything at once.
+	 */
+	public static boolean rollMeltByTemperature(Level level, BlockPos pos, Holder<Biome> biome, int layers, RandomSource random) {
+		float speed = meltSpeedByTemperature(level, pos, biome, layers);
+		return speed > 0 && (speed >= 1 || random.nextFloat() < speed);
+	}
+
+	/**
+	 * Whether snow at {@code pos} melts this tick, from either the season or nearby block light. Block light
+	 * melts at full speed regardless of the season.
+	 */
+	public static boolean rollMeltInGeneral(Level level, BlockPos pos, int layers, RandomSource random) {
+		return blockLightEnoughToMelt(level, pos) || rollMeltByTemperature(level, pos, level.getBiome(pos), layers, random);
 	}
 
 	public static boolean snowAndIceMeltInWarmBiomes(ResourceKey<Level> dimension, Holder<Biome> biome) {

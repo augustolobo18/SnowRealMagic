@@ -19,15 +19,19 @@ import sereneseasons.season.SeasonHooks;
 public class SereneSeasonsCompat {
 
 	public static boolean shouldMelt(Level level, BlockPos pos, Holder<Biome> biome) {
+		return meltSpeed(level, pos, biome) > 0;
+	}
+
+	/**
+	 * How fast snow and ice should melt here, as a 0-1 multiplier, or 0 when they must not melt at all. Serene
+	 * Seasons owns this decision: it folds in the season, the biome temperature, the weather, and whether snow
+	 * is currently falling. This mod only decides which blocks melt and how.
+	 */
+	public static float meltSpeed(Level level, BlockPos pos, Holder<Biome> biome) {
 		if (!snowAndIceMeltInWarmBiomes(level.dimension(), biome)) {
-			return false;
+			return 0;
 		}
-		Season.SubSeason subSeason = SeasonHelper.getSeasonState(level).getSubSeason();
-		SeasonsConfig.SeasonProperties meltInfo = ModConfig.seasons.getSeasonProperties(subSeason);
-		if (meltInfo == null) {
-			return false;
-		}
-		return meltInfo.meltChance() > 0 && meltInfo.meltRolls() > 0 && !coldEnoughToSnow(level, pos, biome);
+		return SeasonHooks.getMeltSpeed(level, biome, pos);
 	}
 
 	public static boolean snowAndIceMeltInWarmBiomes(ResourceKey<Level> dimension, Holder<Biome> biome) {

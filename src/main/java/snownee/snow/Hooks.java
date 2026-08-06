@@ -232,20 +232,28 @@ public final class Hooks {
 		return FallingBlock.isFree(state) && state.getCollisionShape(level, pos).isEmpty();
 	}
 
-	public static void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-		randomTick(state, level, pos, random, 0.125f);
+	private static boolean rollThrottle(RandomSource random, float throttle) {
+		return throttle >= 1 || random.nextFloat() < throttle;
 	}
 
-	public static void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, float chance) {
-		if (chance != 1 && random.nextFloat() > chance) {
-			return;
-		}
+	public static void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+		randomTick(state, level, pos, random, CommonProxy.RANDOM_TICK_THROTTLE);
+	}
+
+	/**
+	 * {@code throttle} holds back accumulation and light-driven melting, so those keep the pacing this mod has
+	 * always had. Melting by temperature is deliberately not throttled here: its rate comes from the season,
+	 * which would otherwise be capped at an eighth of what it asks for.
+	 */
+	public static void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, float throttle) {
 //		level.sendParticles(ParticleTypes.CRIT, pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5, 1, 0.0, 0.0, 0.0, 0.0);
 		Holder<Biome> biome = level.getBiome(pos);
 		SnowVariant snow = (SnowVariant) state.getBlock();
 		int layers = snow.srm$layers(state, level, pos);
 		boolean meltByTemperature = false;
 		boolean meltByBrightness = false;
+		// Kept separate from meltByBrightness: whether nearby light blocks accumulation must not depend on a roll.
+		boolean brightEnoughToMelt = false;
 		if (!SnowCommonConfig.snowNeverMelt) {
 			if (layers == 8) {
 				BlockPos above = pos.above();
@@ -254,11 +262,14 @@ public final class Hooks {
 				if (hasSnowLayerAbove) {
 					return;
 				}
-				meltByBrightness = CommonProxy.blockLightEnoughToMelt(level, above);
+				brightEnoughToMelt = CommonProxy.blockLightEnoughToMelt(level, above);
 			} else {
-				meltByBrightness = CommonProxy.blockLightEnoughToMelt(level, pos);
+				brightEnoughToMelt = CommonProxy.blockLightEnoughToMelt(level, pos);
 			}
-			meltByTemperature = CommonProxy.shouldMeltByTemperature(level, pos, biome, layers);
+			meltByBrightness = brightEnoughToMelt && rollThrottle(random, throttle);
+			// The season gives a rate rather than a yes/no, so roll against it. A failed roll simply means
+			// this layer survives the tick, which is what makes a cold season melt slowly.
+			meltByTemperature = CommonProxy.rollMeltByTemperature(level, pos, biome, layers, random);
 		}
 		boolean melt = meltByTemperature || meltByBrightness;
 		if (!melt && SnowCommonConfig.accumulationWinterOnly && !CommonProxy.isWinter(level, pos, biome)) {
@@ -266,7 +277,8 @@ public final class Hooks {
 		}
 
 		boolean accumulate = false;
-		if (layers < SnowCommonConfig.snowAccumulationMaxLayers && !meltByBrightness && level.isRaining() && CommonProxy.coldEnoughToSnow(
+		if (layers < SnowCommonConfig.snowAccumulationMaxLayers && !brightEnoughToMelt && rollThrottle(random, throttle) &&
+				level.isRaining() && CommonProxy.coldEnoughToSnow(
 				level,
 				pos,
 				biome) && level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).getY() <= pos.getY()) {
@@ -305,6 +317,10 @@ public final class Hooks {
 			boolean accumulate) {
 		if (!SnowCommonConfig.smoothAccumulation) {
 			accumulateSingle(level, centerPos, centerState, accumulate);
+			return;
+		}
+		if (isUnlimitedAccumulation()) {
+			smoothColumn(level, centerPos, filter, accumulate);
 			return;
 		}
 		SnowVariant centerSnowVariant = (SnowVariant) centerState.getBlock();
@@ -354,6 +370,108 @@ public final class Hooks {
 			}
 		}
 		accumulateSingle(level, centerPos, centerState, accumulate);
+	}
+
+	public static boolean isUnlimitedAccumulation() {
+		return SnowCommonConfig.snowAccumulationMaxLayers > 8;
+	}
+
+	/**
+	 * Smooth accumulation and melting when the height is unlimited. Columns are compared by the absolute
+	 * height of their snow surface, measured in 1/8 layers, so the comparison keeps working once a column
+	 * grows past the block it started in. Exactly one layer is moved: added to the lowest neighboring column
+	 * when accumulating, or taken from the highest one when melting. Falls back to this column when no
+	 * neighbor is a better candidate.
+	 */
+	private static void smoothColumn(
+			ServerLevel level,
+			BlockPos centerPos,
+			BiPredicate<LevelAccessor, BlockPos> filter,
+			boolean accumulate) {
+		MutableBlockPos pos = centerPos.mutable();
+		int centerSurface = snowSurface(level, pos);
+		BlockPos target = pos.immutable();
+		int bestSurface = centerSurface;
+		for (int j = 0; j < 8; j++) {
+			int k = j / 2;
+			Direction direction = Direction.from2DDataValue(k);
+			pos.setWithOffset(centerPos, direction);
+			if (j % 2 == 1) {
+				pos.move(direction);
+			}
+			if (!level.isLoaded(pos) || !seekColumnBase(level, pos)) {
+				continue;
+			}
+			// placement validity only constrains where snow may be added
+			if (accumulate && (level.getBlockState(pos.below()).is(CoreModule.CANNOT_ACCUMULATE_ON) || !canSnowSurvive(level, pos))) {
+				continue;
+			}
+			int surface = snowSurface(level, pos);
+			// grow the lowest neighbor, melt the highest one
+			if (accumulate ? surface >= bestSurface : surface <= bestSurface) {
+				continue;
+			}
+			// never reach across a step taller than one block
+			if (Math.abs(centerSurface - surface) > 8) {
+				continue;
+			}
+			// melting needs snow to actually take a layer from
+			if (!accumulate && !isSnowLayer(level, pos)) {
+				continue;
+			}
+			if (!filter.test(level, pos)) {
+				continue;
+			}
+			bestSurface = surface;
+			target = pos.immutable();
+		}
+		accumulateSingle(level, target, level.getBlockState(target), accumulate);
+	}
+
+	/**
+	 * Moves {@code pos} to the lowest position of its column that snow occupies, or would occupy if it were
+	 * bare. Returns false if that position cannot hold snow at all.
+	 */
+	private static boolean seekColumnBase(LevelAccessor level, MutableBlockPos pos) {
+		pos.setY(level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).getY());
+		// a thin snow layer does not block motion, so the heightmap may already point at the snow itself
+		if (isSnowLayer(level, pos)) {
+			return true;
+		}
+		if (isSnowLayer(level, pos.move(Direction.DOWN))) {
+			return true;
+		}
+		pos.move(Direction.UP);
+		BlockState state = level.getBlockState(pos);
+		return state.isAir() || (SnowCommonConfig.canPlaceSnowInBlock() && canContainState(state));
+	}
+
+	/**
+	 * Walks {@code pos} up to the topmost snow block of its column and returns the height of the snow
+	 * surface, in 1/8 layers. Only that topmost block is ever partial, so the walk stops at the first block
+	 * that is not full.
+	 */
+	private static int snowSurface(LevelAccessor level, MutableBlockPos pos) {
+		while (true) {
+			BlockState state = level.getBlockState(pos);
+			if (!(state.getBlock() instanceof SnowVariant snowVariant)) {
+				return pos.getY() * 8;
+			}
+			int layers = snowVariant.srm$layers(state, level, pos);
+			if (layers == 0) {
+				return pos.getY() * 8;
+			}
+			BlockPos above = pos.above();
+			if (layers < 8 || level.isOutsideBuildHeight(above) || !isSnowLayer(level, above)) {
+				return pos.getY() * 8 + layers;
+			}
+			pos.move(Direction.UP);
+		}
+	}
+
+	private static boolean isSnowLayer(LevelAccessor level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return state.getBlock() instanceof SnowVariant snowVariant && snowVariant.srm$layers(state, level, pos) > 0;
 	}
 
 	private static void accumulateSingle(ServerLevel level, BlockPos pos, BlockState state, boolean accumulate) {

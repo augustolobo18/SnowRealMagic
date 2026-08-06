@@ -91,7 +91,7 @@ public class SnowSlabBlock extends Block implements WaterLoggableSnowVariant {
 
 	@Override
 	public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-		if (CommonProxy.shouldMeltInGeneral(level, pos)) {
+		if (CommonProxy.rollMeltInGeneral(level, pos, 1, random)) {
 			level.setBlockAndUpdate(pos, srm$getRaw(state, level, pos));
 		}
 	}

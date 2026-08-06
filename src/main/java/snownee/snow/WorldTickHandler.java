@@ -24,8 +24,9 @@ public class WorldTickHandler {
 	// See ServerLevel.tickChunk
 	public static boolean tick(ServerLevel level, BlockPos pos) {
 		MutableBlockPos mutable = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).mutable();
-		boolean coldEnoughToSnow = CommonProxy.coldEnoughToSnow(level, mutable, level.getBiome(mutable));
-		if (coldEnoughToSnow) {
+		// Accumulate only while snow is actually falling. Being in a cold season is not enough: outside of a
+		// snowfall the column is a melting candidate instead, and the melt rate decides whether it survives.
+		if (level.isRaining() && CommonProxy.coldEnoughToSnow(level, mutable, level.getBiome(mutable))) {
 			return doSnow(level, mutable);
 		} else {
 			doMelt(level, mutable);
@@ -37,9 +38,8 @@ public class WorldTickHandler {
 		BlockState blockState = level.getBlockState(pos.move(Direction.DOWN));
 		if (blockState.getBlock() instanceof IceBlockAccess ice) {
 			Holder<Biome> biome = level.getBiome(pos);
-			if (CommonProxy.snowAndIceMeltInWarmBiomes(level.dimension(), biome) && biome.value().warmEnoughToRain(
-					pos,
-					level.getSeaLevel())) {
+			// Ice follows the same seasonal melt rate as snow, rather than the raw biome temperature.
+			if (CommonProxy.rollMeltByTemperature(level, pos, biome, 1, level.getRandom())) {
 				ice.callMelt(blockState, level, pos);
 			}
 			return;
