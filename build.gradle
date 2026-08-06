@@ -30,7 +30,7 @@ fabricApi {
 repositories {
     maven { url "https://maven.parchmentmc.org" }
     maven { url "https://maven.shedaniel.me/" }
-    maven { url "https://maven.terraformersmc.com/releases/" }
+    // maven.terraformersmc.com is unreachable; modmenu is pulled from Modrinth instead
     maven {
         name = "Fuzs Mod Resources"
         url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
@@ -58,7 +58,7 @@ dependencies {
     api("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
         exclude(group: "net.fabricmc.fabric-api")
     }
-    implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
+    implementation "maven.modrinth:modmenu:${project.modmenu_version}"
 
     //modCompileOnly "me.shedaniel:RoughlyEnoughItems-fabric:${project.rei_version}"
     //modRuntimeOnly "me.shedaniel:RoughlyEnoughItems-fabric:${project.rei_version}"
@@ -70,7 +70,10 @@ dependencies {
 //    modRuntimeOnly "curse.maven:minihud-244260:5096818"
 //    modRuntimeOnly "curse.maven:malilib-303119:5096807"
 
-    implementation "maven.modrinth:serene-seasons:lIBnRbQL"
+    // Locally built Serene Seasons, from ../SereneSeasons. Needed for SeasonHooks.getMeltSpeed, which the
+    // published build does not have. Rebuild it and refresh libs/ when that API changes; keep exactly one
+    // SereneSeasons jar in libs/ so the glob stays unambiguous across version bumps.
+    implementation fileTree(dir: 'libs', include: ['SereneSeasons-*.jar'])
     implementation "maven.modrinth:glitchcore:NGrOgEp8"
 //    implementation("net.jodah:typetools:0.6.3")
 
