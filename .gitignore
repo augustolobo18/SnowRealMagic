@@ -28,3 +28,4 @@ run/*
 /libs/*.jar
 /context
 /plans
+/docs
