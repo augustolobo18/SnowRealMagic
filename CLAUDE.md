@@ -49,9 +49,10 @@ Fabric instance with Fabric API + Kiwi, and make sure no second SnowRealMagic ja
 - Loom 1.16 / MC 26.1 registers **no `remapJar` task**. The jar in `build/libs/` references *named*
   mappings with zero intermediary names, and it loads fine — other 26.1 mods ship the same way.
   There is no `build/devlibs/`.
-- `libs/SereneSeasons-*.jar` is a **locally built** Serene Seasons, needed for `SeasonHooks.getMeltSpeed`,
-  which the published build lacks. Keep exactly one such jar there so the `fileTree` glob stays
-  unambiguous. Rebuild it from `../SereneSeasons` when that API changes.
+- `libs/SereneSeasons-*.jar` may be any Serene Seasons build. `SereneSeasonsCompat` resolves
+  `SeasonHooks.getMeltSpeed` **reflectively**, so the tree compiles against the published jar too; the
+  locally built one from `../SereneSeasons` is only needed to exercise the seasonal melt rate at runtime.
+  Keep exactly one such jar there so the `fileTree` glob stays unambiguous.
 
 Version pins (Minecraft, loader, Fabric API, Kiwi, mod version) all live in `gradle.properties`;
 `build.gradle` reads them. Fix dependency resolution failures there rather than downgrading source.
@@ -111,8 +112,11 @@ These are load-bearing; violating them produces the jagged surfaces the smooth p
   failed relax leaves a column prouder than its neighbours, and those failures compound. Large-scale
   relief is protected by the locality of the transfer, not by weakening the relaxation.
 - `CommonProxy.RANDOM_TICK_THROTTLE` (0.125) gates accumulation and light-driven melt only.
-  Melt-by-temperature deliberately bypasses it so a season can request a higher rate via
-  `SereneSeasonsCompat.meltSpeed` → `CommonProxy.rollMeltByTemperature`.
+  A season that reports a rate (`SereneSeasonsCompat.meltSpeed`) **replaces** that throttle, so it can
+  ask for a higher one. With no such season, the melt rate **is the caller's `throttle` argument** —
+  never a constant. The throttle was historically applied once at the entry of `Hooks.randomTick`, so
+  any constant is wrong in one direction or the other: `0.125` slows the unthrottled callers
+  (`WorldTickHandler.doMelt`, slab, stairs) 8×, and `1` speeds the random-tick path up 8×.
 - Placement validity (`CANNOT_ACCUMULATE_ON`, `canSnowSurvive`, `snowSpawnMaxLightLevel`) constrains
   where snow is **added**, never where it melts.
 - The `smoothAccumulation == false` branch is legacy chunky behavior — leave it alone.
@@ -123,6 +127,10 @@ These are load-bearing; violating them produces the jagged surfaces the smooth p
   (see `.editorconfig`; it is exhaustive and IntelliJ-oriented).
 - Files end **without** a trailing newline, CRLF line endings.
 - Mod-owned interface methods on vanilla-facing types are prefixed `srm$` to avoid collisions.
+- **Never call compat-mod API that the *published* build of that mod lacks.** `Platform.isModLoaded`
+  proves presence, not version, so a direct call links and dies with `NoSuchMethodError` mid-tick.
+  Resolve such API with a `MethodHandle` looked up once (see `SereneSeasonsCompat.GET_MELT_SPEED`) and
+  keep a fallback that uses only published API.
 - New mixins must be registered in `src/main/resources/snowrealmagic.mixins.json`; widened access goes
   in `snowrealmagic.classtweaker`.
 

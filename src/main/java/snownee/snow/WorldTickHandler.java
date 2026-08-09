@@ -39,7 +39,7 @@ public class WorldTickHandler {
 		if (blockState.getBlock() instanceof IceBlockAccess ice) {
 			Holder<Biome> biome = level.getBiome(pos);
 			// Ice follows the same seasonal melt rate as snow, rather than the raw biome temperature.
-			if (CommonProxy.rollMeltByTemperature(level, pos, biome, 1, level.getRandom())) {
+			if (CommonProxy.rollMeltByTemperature(level, pos, biome, 1, 1, level.getRandom())) {
 				ice.callMelt(blockState, level, pos);
 			}
 			return;

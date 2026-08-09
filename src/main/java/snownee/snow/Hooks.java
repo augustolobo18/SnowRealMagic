@@ -283,7 +283,7 @@ public final class Hooks {
 			meltByBrightness = brightEnoughToMelt && rollThrottle(random, throttle);
 			// The season gives a rate rather than a yes/no, so roll against it. A failed roll simply means
 			// this layer survives the tick, which is what makes a cold season melt slowly.
-			meltByTemperature = CommonProxy.rollMeltByTemperature(level, pos, biome, layers, random);
+			meltByTemperature = CommonProxy.rollMeltByTemperature(level, pos, biome, layers, throttle, random);
 		}
 		boolean melt = meltByTemperature || meltByBrightness;
 		if (!melt && SnowCommonConfig.accumulationWinterOnly && !CommonProxy.isWinter(level, pos, biome)) {

@@ -102,24 +102,35 @@ public class CommonProxy implements ModInitializer {
 	}
 
 	/**
-	 * The 0-1 rate at which snow and ice may melt here by temperature, or 0 when they must not. With Serene
-	 * Seasons installed the season owns the rate; otherwise melting stays the all-or-nothing check it has
-	 * always been.
+	 * The 0-1 rate at which snow and ice may melt here by temperature, or 0 when they must not.
+	 * <p>
+	 * A season that reports its own rate owns the decision outright. Every other case is the all-or-nothing
+	 * check this mod has always made, and there the rate is the caller's {@code throttle} — melting then
+	 * happens exactly as often as that path made it happen before rates existed. Passing a constant here
+	 * instead would slow the unthrottled callers down or speed the throttled ones up.
 	 */
-	public static float meltSpeedByTemperature(Level level, BlockPos pos, Holder<Biome> biome, int layers) {
-		if (sereneSeasons) {
-			return SnowCommonConfig.snowNeverMelt ? 0 : SereneSeasonsCompat.meltSpeed(level, pos, biome);
+	public static float meltSpeedByTemperature(Level level, BlockPos pos, Holder<Biome> biome, int layers, float throttle) {
+		if (SnowCommonConfig.snowNeverMelt) {
+			return 0;
 		}
-		// Without a season to set the rate, keep the throttle this mod has always applied to melting.
-		return shouldMeltByTemperature(level, pos, biome, layers) ? RANDOM_TICK_THROTTLE : 0;
+		if (sereneSeasons && SereneSeasonsCompat.hasMeltSpeed()) {
+			return SereneSeasonsCompat.meltSpeed(level, pos, biome);
+		}
+		return shouldMeltByTemperature(level, pos, biome, layers) ? throttle : 0;
 	}
 
 	/**
 	 * Rolls against {@link #meltSpeedByTemperature}. A failed roll means this tick leaves the snow alone,
 	 * which is how a slow season melts slowly instead of clearing everything at once.
 	 */
-	public static boolean rollMeltByTemperature(Level level, BlockPos pos, Holder<Biome> biome, int layers, RandomSource random) {
-		float speed = meltSpeedByTemperature(level, pos, biome, layers);
+	public static boolean rollMeltByTemperature(
+			Level level,
+			BlockPos pos,
+			Holder<Biome> biome,
+			int layers,
+			float throttle,
+			RandomSource random) {
+		float speed = meltSpeedByTemperature(level, pos, biome, layers, throttle);
 		return speed > 0 && (speed >= 1 || random.nextFloat() < speed);
 	}
 
@@ -127,8 +138,8 @@ public class CommonProxy implements ModInitializer {
 	 * Whether snow at {@code pos} melts this tick, from either the season or nearby block light. Block light
 	 * melts at full speed regardless of the season.
 	 */
-	public static boolean rollMeltInGeneral(Level level, BlockPos pos, int layers, RandomSource random) {
-		return blockLightEnoughToMelt(level, pos) || rollMeltByTemperature(level, pos, level.getBiome(pos), layers, random);
+	public static boolean rollMeltInGeneral(Level level, BlockPos pos, int layers, float throttle, RandomSource random) {
+		return blockLightEnoughToMelt(level, pos) || rollMeltByTemperature(level, pos, level.getBiome(pos), layers, throttle, random);
 	}
 
 	public static boolean snowAndIceMeltInWarmBiomes(ResourceKey<Level> dimension, Holder<Biome> biome) {
@@ -185,6 +196,12 @@ public class CommonProxy implements ModInitializer {
 		});
 		if (sereneSeasons) {
 			SnowRealMagic.LOGGER.info("SereneSeasons detected. Overriding weather behavior.");
+			if (SereneSeasonsCompat.hasMeltSpeed()) {
+				SnowRealMagic.LOGGER.info("SereneSeasons reports a melt speed. Melting follows the season's rate.");
+			} else {
+				SnowRealMagic.LOGGER.info(
+						"This SereneSeasons has no getMeltSpeed. Falling back to all-or-nothing melting; update SereneSeasons for seasonal melt rates.");
+			}
 		}
 	}
 

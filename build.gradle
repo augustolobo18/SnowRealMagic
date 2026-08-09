@@ -70,9 +70,10 @@ dependencies {
 //    modRuntimeOnly "curse.maven:minihud-244260:5096818"
 //    modRuntimeOnly "curse.maven:malilib-303119:5096807"
 
-    // Locally built Serene Seasons, from ../SereneSeasons. Needed for SeasonHooks.getMeltSpeed, which the
-    // published build does not have. Rebuild it and refresh libs/ when that API changes; keep exactly one
-    // SereneSeasons jar in libs/ so the glob stays unambiguous across version bumps.
+    // Serene Seasons. Any build works here, published or local: SereneSeasonsCompat resolves getMeltSpeed
+    // reflectively, so nothing in this source tree links against API the published build lacks. A locally
+    // built jar from ../SereneSeasons is only needed to exercise the seasonal melt rate at runtime.
+    // Keep exactly one SereneSeasons jar in libs/ so the glob stays unambiguous across version bumps.
     implementation fileTree(dir: 'libs', include: ['SereneSeasons-*.jar'])
     implementation "maven.modrinth:glitchcore:NGrOgEp8"
 //    implementation("net.jodah:typetools:0.6.3")
