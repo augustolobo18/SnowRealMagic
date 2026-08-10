@@ -74,12 +74,8 @@ public class CommonProxy implements ModInitializer {
 		return false;
 	}
 
-	public static boolean shouldMeltByTemperature(Level level, BlockPos pos) {
-		return shouldMeltByTemperature(level, pos, level.getBiome(pos), 1);
-	}
-
 	public static boolean shouldMeltByTemperature(Level level, BlockPos pos, Holder<Biome> biome, int layers) {
-		if (SnowCommonConfig.snowNeverMelt) {
+		if (SnowCommonConfig.snowNeverMelt || !SnowCommonConfig.snowNaturalMelt) {
 			return false;
 		}
 		if (sereneSeasons) {
@@ -98,19 +94,21 @@ public class CommonProxy implements ModInitializer {
 				return false;
 			}
 		}
-		return SnowCommonConfig.snowNaturalMelt && skyLightEnoughToMelt(level, pos, layers);
+		return skyLightEnoughToMelt(level, pos, layers);
 	}
 
 	/**
 	 * The 0-1 rate at which snow and ice may melt here by temperature, or 0 when they must not.
 	 * <p>
-	 * A season that reports its own rate owns the decision outright. Every other case is the all-or-nothing
-	 * check this mod has always made, and there the rate is the caller's {@code throttle} — melting then
-	 * happens exactly as often as that path made it happen before rates existed. Passing a constant here
-	 * instead would slow the unthrottled callers down or speed the throttled ones up.
+	 * {@code naturalMelting} is a kill switch: when it is off, this returns 0 before any season, biome or
+	 * light is consulted, the same as {@code snowNeverMelt}. Otherwise, a season that reports its own rate
+	 * owns the decision outright. Every other case is the all-or-nothing check this mod has always made,
+	 * and there the rate is the caller's {@code throttle} — melting then happens exactly as often as that
+	 * path made it happen before rates existed. Passing a constant here instead would slow the unthrottled
+	 * callers down or speed the throttled ones up.
 	 */
 	public static float meltSpeedByTemperature(Level level, BlockPos pos, Holder<Biome> biome, int layers, float throttle) {
-		if (SnowCommonConfig.snowNeverMelt) {
+		if (SnowCommonConfig.snowNeverMelt || !SnowCommonConfig.snowNaturalMelt) {
 			return 0;
 		}
 		if (sereneSeasons && SereneSeasonsCompat.hasMeltSpeed()) {
@@ -158,14 +156,6 @@ public class CommonProxy implements ModInitializer {
 
 	public static boolean blockLightEnoughToMelt(Level level, BlockPos pos) {
 		return level.getBrightness(LightLayer.BLOCK, pos) > SnowCommonConfig.snowPersistMaxLightLevel;
-	}
-
-	public static boolean shouldMeltInGeneral(Level level, BlockPos pos, int layers) {
-		return shouldMeltByTemperature(level, pos, level.getBiome(pos), layers) || blockLightEnoughToMelt(level, pos);
-	}
-
-	public static boolean shouldMeltInGeneral(Level level, BlockPos pos) {
-		return shouldMeltInGeneral(level, pos, 1);
 	}
 
 	public static boolean coldEnoughToSnow(LevelReader level, BlockPos pos, Holder<Biome> biome) {

@@ -20,7 +20,7 @@
   "snowrealmagic.config.accumulation.maxLayers": "Max Layers",
   "snowrealmagic.config.accumulation.maxLayers.desc": "Maximum layers of snow that can accumulate. 9 is unlimited.",
   "snowrealmagic.config.accumulation.naturalMelting": "Natural Melting",
-  "snowrealmagic.config.accumulation.naturalMelting.desc": "Snow melts with time if its layer is more than 1.",
+  "snowrealmagic.config.accumulation.naturalMelting.desc": "Snow and ice melt over time from temperature — the season, warm biomes and sunlight. Turn this off to stop all of it. Snow next to light sources still melts.",
   "snowrealmagic.config.accumulation.reposeAngle": "Repose Angle",
   "snowrealmagic.config.accumulation.reposeAngle.desc": "The steepest angle, in degrees, that snow can cling to before it avalanches downhill. Higher means snow clings to steeper slopes.",
   "snowrealmagic.config.accumulation.smoothAccumulation": "Smooth Accumulation",
