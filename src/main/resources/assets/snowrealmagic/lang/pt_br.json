@@ -27,6 +27,6 @@
 	"snowrealmagic.config.accumulation.accumulatesDuringSnowfall.desc": "A neve se acumulará quando estiver chovendo",
 	"snowrealmagic.config.accumulation.accumulatesDuringSnowstorm.desc": "A neve só se acumulará quando estiver trovejando",
 	"snowrealmagic.config.accumulation.maxLayers.desc": "As camadas máximas de neve que podem ser acumuladas. 9 é ilimitado",
-	"snowrealmagic.config.accumulation.naturalMelting.desc": "A neve não derrete com o tempo se sua camada for superior a 1",
+	"snowrealmagic.config.accumulation.naturalMelting.desc": "A neve e o gelo derretem com o tempo por causa da temperatura — a estação, biomas quentes e a luz do sol. Desative esta opção para interromper tudo isso. A neve ao lado de fontes de luz continua derretendo.",
 	"snowrealmagic.config.accumulation.snowAndIceMeltInWarmBiomes.desc": "Neve e gelo derreterão em biomas quentes\nSempre verdadeiro se o mod Fabric Seasons estiver instalado"
 }

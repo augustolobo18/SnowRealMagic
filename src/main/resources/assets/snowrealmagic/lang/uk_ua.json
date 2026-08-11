@@ -47,7 +47,7 @@
 	"snowrealmagic.config.accumulation.maxLayers": "Максимум шарів",
 	"snowrealmagic.config.accumulation.maxLayers.desc": "Максимум шарів снігу, щоб можуть накопичуватися. 9 є необмеженою",
 	"snowrealmagic.config.accumulation.naturalMelting": "Природне танення",
-	"snowrealmagic.config.accumulation.naturalMelting.desc": "Сніг не тане з плином часу, якщо його шар більше ніж 1",
+	"snowrealmagic.config.accumulation.naturalMelting.desc": "Сніг і лід тануть з часом через температуру — пору року, теплі біоми та сонячне світло. Вимкніть цю опцію, щоб зупинити все це. Сніг біля джерел світла все одно тане.",
 	"snowrealmagic.config.accumulation.snowAndIceMeltInWarmBiomes": "Танення снігу і льоду в теплих біомах",
 	"snowrealmagic.config.accumulation.snowAndIceMeltInWarmBiomes.desc": "Сніг і лід танутимуть у теплих біомах\nЗавжди так, якщо встановлено Fabric Seasons",
 	"snowrealmagic.config.debug": "Відкладка",
