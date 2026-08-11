@@ -31,6 +31,9 @@
 		],
 		"jade": [
 			"snownee.snow.compat.jade.JadeCompat"
+		],
+		"modmenu": [
+			"snownee.snow.compat.modmenu.ModMenuCompat"
 		]
 	},
 	"mixins": [
