@@ -5,12 +5,27 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Snow! Real Magic! — a Fabric mod for Minecraft 26.1.x that replaces vanilla snow-layer behavior with
-layered accumulation/melting and snow-covered block variants. This checkout is a local fork of
-[Snownee/SnowRealMagic](https://github.com/Snownee/SnowRealMagic) on branch `26.1-fabric`, carrying
-work on smooth accumulation at unlimited height and Serene Seasons-driven melt speed.
+layered accumulation/melting and snow-covered block variants. This checkout works out of
+[augustolobo18/SnowRealMagic](https://github.com/augustolobo18/SnowRealMagic), a fork of
+[Snownee/SnowRealMagic](https://github.com/Snownee/SnowRealMagic), carrying work on smooth
+accumulation at unlimited height and Serene Seasons-driven melt speed.
 
 `SRM_smooth_unlimited_spec.md` is the task spec for that work: it holds the behavioral invariants and
 the in-game acceptance test. Read it before touching accumulation logic.
+
+### Branch layout
+
+`origin` is the fork; `upstream` is Snownee's repository.
+
+| Branch | Contents |
+|--------|----------|
+| `personal/26.1-fabric` | **The working branch.** All fork work; this is where day-to-day changes land. |
+| `26.1-fabric` | Untouched mirror of `upstream/26.1-fabric`. The base every PR branch is built from. |
+| `pr/*` | One branch per contribution to upstream, each branched off `26.1-fabric`. |
+
+A PR branch carries **only** the work its own proposal covers, and must build and play correctly on
+its own — fork-only changes never ride along. `pr/snow-diffusion` currently holds the full fork
+history rather than an isolated slope-diffusion change; it is owed a rebuild from `26.1-fabric`.
 
 ## Documentation language
 
