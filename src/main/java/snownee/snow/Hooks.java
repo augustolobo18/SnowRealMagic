@@ -56,6 +56,20 @@ import snownee.snow.util.CommonProxy;
 public final class Hooks {
 	private static final MapCodec<Identifier> BLOCK_ENTITY_ID = Identifier.CODEC.fieldOf("id");
 
+	/**
+	 * The 8 immediate neighbours of a column, as (dx, dz) offsets: 4 cardinal at distance 1, 4 diagonal at
+	 * distance sqrt(2). Used by {@link #smoothColumn}; the legacy capped-mode scan below has its own,
+	 * unrelated distance-1/distance-2 cardinal sampling and is untouched by this table.
+	 */
+	private static final int[] NEIGHBOR_DX = {1, -1, 0, 0, 1, 1, -1, -1};
+	private static final int[] NEIGHBOR_DZ = {0, 0, 1, -1, 1, -1, 1, -1};
+	private static final float[] NEIGHBOR_DISTANCES = {
+			1F, 1F, 1F, 1F,
+			1.4142135F, 1.4142135F, 1.4142135F, 1.4142135F};
+
+	private static int cachedReposeAngle = -1;
+	private static float cachedReposeSlope;
+
 	private Hooks() {
 	}
 
@@ -290,10 +304,11 @@ public final class Hooks {
 							}
 							return CommonProxy.coldEnoughToSnow(w, p, w.getBiome(p));
 						},
-						true);
+						true,
+						random);
 			}
 		} else if (melt) {
-			accumulate(level, pos, state, (w, p) -> !(w.getBlockState(p.above()).getBlock() instanceof SnowLayerBlock), false);
+			accumulate(level, pos, state, (w, p) -> !(w.getBlockState(p.above()).getBlock() instanceof SnowLayerBlock), false, random);
 		}
 	}
 
@@ -302,9 +317,14 @@ public final class Hooks {
 			BlockPos centerPos,
 			BlockState centerState,
 			BiPredicate<LevelAccessor, BlockPos> filter,
-			boolean accumulate) {
+			boolean accumulate,
+			RandomSource random) {
 		if (!SnowCommonConfig.smoothAccumulation) {
 			accumulateSingle(level, centerPos, centerState, accumulate);
+			return;
+		}
+		if (usesSlopeDiffusion()) {
+			smoothColumn(level, centerPos, filter, accumulate, random);
 			return;
 		}
 		SnowVariant centerSnowVariant = (SnowVariant) centerState.getBlock();
@@ -356,6 +376,192 @@ public final class Hooks {
 		accumulateSingle(level, centerPos, centerState, accumulate);
 	}
 
+	private static boolean isUnlimitedAccumulation() {
+		return SnowCommonConfig.snowAccumulationMaxLayers > 8;
+	}
+
+	/**
+	 * Whether {@link #smoothColumn}'s gradient-based model drives accumulation and melting, rather than the
+	 * legacy capped-mode neighbour scan. Today this is exactly unlimited mode; widening this predicate is how
+	 * capped mode would opt in later. The algorithm itself must not reference unlimited mode anywhere else.
+	 */
+	private static boolean usesSlopeDiffusion() {
+		return isUnlimitedAccumulation();
+	}
+
+	/**
+	 * The repose slope, in 1/8 layers of drop per block of horizontal distance: the steepest snow surface
+	 * that holds before it avalanches. Derived from {@link SnowCommonConfig#snowReposeAngle} and cached so
+	 * {@link #smoothColumn} does not call {@link Math#tan} for every neighbour on every tick. The cache
+	 * invalidates itself on the angle rather than through a config listener, which keeps it correct no
+	 * matter when the config is loaded relative to this class.
+	 */
+	private static float reposeSlope() {
+		int angle = SnowCommonConfig.snowReposeAngle;
+		if (angle != cachedReposeAngle) {
+			cachedReposeAngle = angle;
+			cachedReposeSlope = (float) (Math.tan(Math.toRadians(angle)) * 8);
+		}
+		return cachedReposeSlope;
+	}
+
+	/**
+	 * The chance that a layer relaxes onto the lowest neighbour instead of staying where it fell.
+	 * <p>
+	 * This does not scale with how big the drop is, and deliberately so. Deposition is a Poisson process, so
+	 * every failure to relax leaves a column one layer prouder than its neighbours, and those failures
+	 * compound: a column that keeps winning the roll keeps growing. Anything below full strength therefore
+	 * settles at a visibly rough surface rather than a smooth one, no matter how the chance is shaped. Full
+	 * strength is the surface-relaxation rule that makes deposition models produce smooth interfaces at all.
+	 */
+	private static float relaxChance() {
+		return SnowCommonConfig.snowSmoothingStrength / 100F;
+	}
+
+	/**
+	 * Smooth accumulation and melting when the height is unlimited. Below the repose angle a layer relaxes
+	 * onto the lowest immediate neighbour, which is what keeps random deposition from building a rough
+	 * surface; see {@link #relaxChance()}. Above the repose angle the neighbour with the steepest drop wins
+	 * outright, which turns a terrain step into a talus ramp instead of a permanent mesa wall. Large-scale
+	 * relief survives all this because the transfer is local: relaxation time grows with the square of the
+	 * feature's width, so a bowl tens of blocks across outlasts the season while a one-block dent does not.
+	 * Exactly one layer moves per call, added to (or removed from) the chosen column's top position; falls
+	 * back to this column when no neighbour is a valid candidate.
+	 */
+	private static void smoothColumn(
+			ServerLevel level,
+			BlockPos centerPos,
+			BiPredicate<LevelAccessor, BlockPos> filter,
+			boolean accumulate,
+			RandomSource random) {
+		MutableBlockPos pos = centerPos.mutable();
+		// centerPos is the column's top block already: randomTick bails out when snow sits above it
+		int centerSurface = snowSurface(level, pos);
+		int centerTopY = pos.getY();
+
+		// targets are remembered as (neighbour index, top Y) so the scan allocates nothing per candidate
+		int avalancheIndex = -1;
+		int avalancheTopY = 0;
+		float bestExcess = 0;
+		float reposeSlope = reposeSlope();
+		int relaxIndex = -1;
+		int relaxTopY = 0;
+		int bestRelaxDelta = 0;
+		int relaxTies = 0;
+
+		for (int i = 0; i < NEIGHBOR_DX.length; i++) {
+			pos.setWithOffset(centerPos, NEIGHBOR_DX[i], 0, NEIGHBOR_DZ[i]);
+			if (!level.isLoaded(pos) || !seekColumnBase(level, pos)) {
+				continue;
+			}
+			int baseY = pos.getY();
+			int surface = snowSurface(level, pos);
+			// toward the lower neighbor when accumulating, toward the higher one when melting
+			int delta = accumulate ? centerSurface - surface : surface - centerSurface;
+			// cheapest rejection first: it drops about half the neighbours before any block lookup below
+			if (delta <= 0) {
+				continue;
+			}
+			int topY = pos.getY();
+			if (accumulate) {
+				// placement validity only constrains where snow may be added
+				pos.setY(baseY);
+				if (level.getBlockState(pos.below()).is(CoreModule.CANNOT_ACCUMULATE_ON) || !canSnowSurvive(level, pos)) {
+					continue;
+				}
+				pos.setY(topY);
+			} else if (!isSnowLayer(level, pos)) {
+				// melting needs snow to actually take a layer from
+				continue;
+			}
+			if (!filter.test(level, pos)) {
+				continue;
+			}
+			float threshold = reposeSlope * NEIGHBOR_DISTANCES[i];
+			if (delta > threshold) {
+				float excess = delta - threshold;
+				if (excess > bestExcess) {
+					bestExcess = excess;
+					avalancheIndex = i;
+					avalancheTopY = topY;
+				}
+			} else if (delta > bestRelaxDelta) {
+				bestRelaxDelta = delta;
+				relaxIndex = i;
+				relaxTopY = topY;
+				relaxTies = 1;
+			} else if (delta == bestRelaxDelta && random.nextInt(++relaxTies) == 0) {
+				// pick uniformly among equally good neighbours so the scan order does not bias a direction
+				relaxIndex = i;
+				relaxTopY = topY;
+			}
+		}
+
+		int targetIndex = avalancheIndex;
+		int targetTopY = avalancheTopY;
+		if (targetIndex < 0 && relaxIndex >= 0 && random.nextFloat() < relaxChance()) {
+			targetIndex = relaxIndex;
+			targetTopY = relaxTopY;
+		}
+		if (targetIndex < 0) {
+			// no candidate passed: the snow stays where it fell
+			pos.set(centerPos.getX(), centerTopY, centerPos.getZ());
+		} else {
+			pos.setWithOffset(centerPos, NEIGHBOR_DX[targetIndex], 0, NEIGHBOR_DZ[targetIndex]);
+			pos.setY(targetTopY);
+		}
+		// immutable: placement contexts and block entities may keep the position beyond this call
+		BlockPos target = pos.immutable();
+		accumulateSingle(level, target, level.getBlockState(target), accumulate);
+	}
+
+	/**
+	 * Moves {@code pos} to the lowest position of its column that snow occupies, or would occupy if it were
+	 * bare. Returns false if that position cannot hold snow at all.
+	 */
+	private static boolean seekColumnBase(LevelAccessor level, MutableBlockPos pos) {
+		// getHeight rather than getHeightmapPos: this runs 8 times per tick and the latter allocates
+		pos.setY(level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()));
+		// a thin snow layer does not block motion, so the heightmap may already point at the snow itself
+		if (isSnowLayer(level, pos)) {
+			return true;
+		}
+		if (isSnowLayer(level, pos.move(Direction.DOWN))) {
+			return true;
+		}
+		pos.move(Direction.UP);
+		BlockState state = level.getBlockState(pos);
+		return state.isAir() || (SnowCommonConfig.canPlaceSnowInBlock() && canContainState(state));
+	}
+
+	/**
+	 * Walks {@code pos} up to the topmost snow block of its column and returns the height of the snow
+	 * surface, in 1/8 layers. Only that topmost block is ever partial, so the walk stops at the first block
+	 * that is not full.
+	 */
+	private static int snowSurface(LevelAccessor level, MutableBlockPos pos) {
+		while (true) {
+			BlockState state = level.getBlockState(pos);
+			if (!(state.getBlock() instanceof SnowVariant snowVariant)) {
+				return pos.getY() * 8;
+			}
+			int layers = snowVariant.srm$layers(state, level, pos);
+			if (layers == 0) {
+				return pos.getY() * 8;
+			}
+			BlockPos above = pos.above();
+			if (layers < 8 || level.isOutsideBuildHeight(above) || !isSnowLayer(level, above)) {
+				return pos.getY() * 8 + layers;
+			}
+			pos.move(Direction.UP);
+		}
+	}
+
+	private static boolean isSnowLayer(LevelAccessor level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return state.getBlock() instanceof SnowVariant snowVariant && snowVariant.srm$layers(state, level, pos) > 0;
+	}
+
 	private static void accumulateSingle(ServerLevel level, BlockPos pos, BlockState state, boolean accumulate) {
 		if (accumulate) {
 			placeLayersOn(
@@ -366,10 +572,11 @@ public final class Hooks {
 					new DirectionalPlaceContext(level, pos, Direction.UP, ItemStack.EMPTY, Direction.DOWN),
 					false,
 					SnowCommonConfig.placeSnowOnBlockNaturally);
-		} else {
-			SnowVariant snowVariant = (SnowVariant) state.getBlock();
+		} else if (state.getBlock() instanceof SnowVariant snowVariant) {
 			level.setBlockAndUpdate(pos, snowVariant.srm$decreaseLayer(state, level, pos, false));
 		}
+		// melting a block that holds no snow is a no-op rather than a crash: callers pick the target from
+		// column geometry, and a column can lose its snow between the measurement and this call
 	}
 
 	public static boolean isSnowySetting(BlockState blockState) {

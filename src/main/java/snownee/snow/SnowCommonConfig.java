@@ -77,6 +77,16 @@ public final class SnowCommonConfig {
 	@Path("accumulation.smoothAccumulation")
 	@PerformanceImpact(PerformanceType.LOW)
 	public static boolean smoothAccumulation = true;
+	@Path("accumulation.reposeAngle")
+	@Range(min = 30, max = 70)
+	@ConfigUI.Slider
+	@PerformanceImpact(PerformanceType.LOW)
+	public static int snowReposeAngle = 50;
+	@Path("accumulation.smoothingStrength")
+	@Range(min = 0, max = 100)
+	@ConfigUI.Slider
+	@PerformanceImpact(PerformanceType.LOW)
+	public static int snowSmoothingStrength = 100;
 
 	@Path("integration.accumulationWinterOnly")
 	@PerformanceImpact(PerformanceType.NONE)
