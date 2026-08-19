@@ -286,7 +286,7 @@ public final class Hooks {
 			meltByTemperature = CommonProxy.rollMeltByTemperature(level, pos, biome, layers, throttle, random);
 		}
 		boolean melt = meltByTemperature || meltByBrightness;
-		if (!melt && SnowCommonConfig.accumulationWinterOnly && !CommonProxy.isWinter(level, pos, biome)) {
+		if (!melt && CommonProxy.blockedByWinterOnly(level, pos, biome)) {
 			return;
 		}
 

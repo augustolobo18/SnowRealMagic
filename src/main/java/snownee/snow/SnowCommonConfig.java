@@ -59,7 +59,7 @@ public final class SnowCommonConfig {
 	public static boolean restoreOriginalBlocks = false;
 	@Path("accumulation.accumulatesDuringSnowfall")
 	@PerformanceImpact(PerformanceType.MEDIUM)
-	public static boolean snowAccumulationDuringSnowfall = false;
+	public static boolean snowAccumulationDuringSnowfall = true;
 	@Path("accumulation.accumulatesDuringSnowstorm")
 	@PerformanceImpact(PerformanceType.MEDIUM)
 	public static boolean snowAccumulationDuringSnowstorm = true;

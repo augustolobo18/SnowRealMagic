@@ -172,6 +172,23 @@ public class CommonProxy implements ModInitializer {
 		return false;
 	}
 
+	/**
+	 * Whether {@code accumulationWinterOnly} should block accumulation here. Fails open rather than
+	 * closed: with no season able to answer the winter question, the option must go inert instead of
+	 * stopping accumulation forever, because that failure mode has nothing in the UI to explain it.
+	 * {@link #isWinter} keeps meaning "it is winter" — this method owns the policy of what to do when
+	 * nobody can say.
+	 */
+	public static boolean blockedByWinterOnly(Level level, BlockPos pos, Holder<Biome> biome) {
+		if (!SnowCommonConfig.accumulationWinterOnly) {
+			return false;
+		}
+		if (!sereneSeasons) {
+			return false;
+		}
+		return !isWinter(level, pos, biome);
+	}
+
 	@Override
 	public void onInitialize() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
